@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>細胞分裂互動教學（點擊圖形看名詞解釋）</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#7aa8f0">
+<link rel="apple-touch-icon" href="icon-192.png">
+
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --meiosis-accent: #c084fc;
+      --chrom-x: #fb7185;
+      --chrom-y: #38bdf8;
+      --spindle: #fbbf24;
+      --membrane: #2dd4bf;
+      --nucleus: #a78bfa;
+      --par: #fde047;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+      background: radial-gradient(circle at top, #172554 0%, var(--bg) 58%);
+      color: var(--text);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 12px 12px calc(18px + env(safe-area-inset-bottom));
+      gap: 12px;
+    }
+
+    header { width: 100%; max-width: 540px; display: flex; flex-direction: column; gap: 8px; }
+    .title-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    header h1 { font-size: 1.2rem; font-weight: 700; }
+    header .subtitle { color: var(--muted); font-size: 0.79rem; line-height: 1.4; }
+
+    .switch-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .gamete-row { display: none; }
+    body.meiosis-mode .gamete-row { display: block; }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 3px;
+      gap: 3px;
+    }
+
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 7px 6px;
+      border-radius: 9px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .seg-btn.active[data-mode="mitosis"] { background: var(--accent); color: #082f49; }
+    .seg-btn.active[data-mode="meiosis"] { background: var(--meiosis-accent); color: #2e1065; }
+    .seg-btn.active[data-chrom="auto"] { background: var(--membrane); color: #042f2e; }
+    .seg-btn.active[data-chrom="xy"] { background: var(--chrom-x); color: #4c0519; }
+    .seg-btn.active[data-gamete="sperm"] { background: #38bdf8; color: #082f49; }
+    .seg-btn.active[data-gamete="egg"] { background: #f472b6; color: #500724; }
+
+    .app-stack { width: 100%; max-width: 540px; display: flex; flex-direction: column; gap: 12px; }
+    @media (min-width: 960px) {
+      header, .app-stack { max-width: 1120px; }
+      .app-stack { display: grid; grid-template-columns: 1.15fr 1fr; align-items: start; }
+    }
+
+    .card {
+      background: rgba(30, 41, 59, 0.88);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      padding: 12px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+    }
+
+    .svg-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 5;
+      max-height: 56dvh;
+      background: radial-gradient(circle at center, #0b1224 0%, #060b16 100%);
+      border-radius: 12px;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      overflow: hidden;
+    }
+
+    svg { width: 100%; height: 100%; display: block; }
+    .clickable { cursor: pointer; transition: filter 0.15s ease, opacity 0.15s ease; }
+    .clickable:hover, .clickable.selected { filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.85)); }
+
+    .badge-overlay {
+      position: absolute; top: 10px; left: 10px; max-width: calc(100% - 20px);
+      background: rgba(15, 23, 42, 0.88); border: 1px solid rgba(56, 189, 248, 0.45);
+      color: var(--accent); font-size: 0.78rem; font-weight: 700; padding: 5px 10px;
+      border-radius: 999px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+    }
+    body.meiosis-mode .badge-overlay { border-color: rgba(192, 132, 252, 0.55); color: #e9d5ff; }
+
+    .tap-hint {
+      position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(148, 163, 184, 0.28);
+      color: #cbd5e1; font-size: 0.72rem; padding: 3px 10px; border-radius: 999px; pointer-events: none; white-space: nowrap;
+    }
+
+    .tooltip-card {
+      position: absolute; left: 10px; right: 10px; bottom: 10px;
+      background: rgba(15, 23, 42, 0.96); border: 1px solid var(--accent); border-radius: 12px;
+      padding: 10px 12px; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55); display: none; z-index: 10;
+    }
+    body.meiosis-mode .tooltip-card { border-color: var(--meiosis-accent); }
+    .tooltip-card.show { display: block; }
+    .tooltip-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+    .tooltip-title { font-size: 0.92rem; font-weight: 700; color: var(--par); }
+    .tooltip-close { background: transparent; border: none; color: var(--muted); font-size: 0.8rem; padding: 2px 6px; cursor: pointer; }
+    .tooltip-body { font-size: 0.82rem; line-height: 1.5; color: #e2e8f0; }
+
+    .legend { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 0.74rem; color: var(--muted); margin-top: 10px; }
+    .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+    .controls { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+    .scrub-row { display: flex; align-items: center; gap: 10px; }
+    input[type="range"] { -webkit-appearance: none; appearance: none; flex: 1; height: 10px; border-radius: 999px; background: #334155; outline: none; cursor: pointer; }
+    input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); border: 2px solid #fff; cursor: grab; }
+    body.meiosis-mode input[type="range"]::-webkit-slider-thumb { background: var(--meiosis-accent); }
+    .percent-label { width: 44px; text-align: right; font-variant-numeric: tabular-nums; font-size: 0.84rem; color: var(--muted); }
+    .btn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    button { background: #0f172a; color: var(--text); border: 1px solid var(--panel-border); padding: 8px 11px; border-radius: 10px; font-size: 0.82rem; cursor: pointer; }
+    button.primary { background: var(--accent); color: #082f49; border-color: var(--accent); font-weight: 700; }
+    body.meiosis-mode button.primary { background: var(--meiosis-accent); border-color: var(--meiosis-accent); color: #2e1065; }
+
+    .stage-strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+    .stage-btn { flex: 0 0 auto; padding: 7px 10px; font-size: 0.78rem; white-space: nowrap; }
+    .stage-btn.active { background: rgba(56, 189, 248, 0.2); border-color: var(--accent); color: var(--accent); font-weight: 700; }
+    body.meiosis-mode .stage-btn.active { background: rgba(192, 132, 252, 0.22); border-color: var(--meiosis-accent); color: #e9d5ff; }
+
+    .speed-group { margin-left: auto; display: inline-flex; gap: 4px; }
+    .speed-btn { padding: 6px 8px; font-size: 0.76rem; }
+    .speed-btn.active { background: rgba(251, 191, 36, 0.2); border-color: var(--spindle); color: var(--spindle); }
+
+    .tab-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; border-bottom: 1px solid var(--panel-border); padding-bottom: 10px; margin-bottom: 12px; }
+    .tab-btn { text-align: center; font-weight: 600; padding: 8px 6px; font-size: 0.8rem; }
+    .tab-btn.active { background: rgba(56, 189, 248, 0.18); border-color: var(--accent); color: var(--accent); }
+    .tab-panel { display: none; flex-direction: column; gap: 10px; }
+    .tab-panel.active { display: flex; }
+
+    .stage-title { font-size: 1.12rem; font-weight: 700; color: var(--accent); }
+    body.meiosis-mode .stage-title { color: #e9d5ff; }
+    .stage-en { font-size: 0.82rem; color: var(--muted); margin-top: 2px; }
+    .summary { font-size: 0.9rem; line-height: 1.65; color: #e2e8f0; }
+    .sub-block { background: rgba(15, 23, 42, 0.65); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 10px; padding: 10px 12px; font-size: 0.85rem; line-height: 1.6; color: #cbd5e1; }
+    .sub-block strong { color: var(--membrane); display: block; margin-bottom: 4px; }
+
+    .compare-table-wrap { background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(192, 132, 252, 0.35); border-radius: 10px; overflow: hidden; display: none; }
+    .compare-table-title { background: rgba(192, 132, 252, 0.16); color: #e9d5ff; font-size: 0.8rem; font-weight: 700; padding: 6px 10px; }
+    .compare-table { width: 100%; border-collapse: collapse; font-size: 0.76rem; line-height: 1.45; }
+    .compare-table th, .compare-table td { padding: 7px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid rgba(148, 163, 184, 0.14); }
+    .compare-table td:first-child { color: #fde047; font-weight: 700; white-space: nowrap; }
+    .compare-table .hl-col { background: rgba(192, 132, 252, 0.12); }
+
+    .gamete-compare { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 4px; }
+    .gamete-card { background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(148, 163, 184, 0.22); border-left: 3px solid var(--accent); border-radius: 10px; padding: 9px 11px; font-size: 0.82rem; line-height: 1.55; color: #e2e8f0; }
+    .gamete-card.egg { border-left-color: #f472b6; }
+    .gamete-card h4 { font-size: 0.86rem; margin-bottom: 3px; color: #38bdf8; }
+    .gamete-card.egg h4 { color: #f472b6; }
+
+    .glossary-item { background: rgba(15, 23, 42, 0.65); border-left: 3px solid var(--accent); border-radius: 8px; padding: 8px 11px; font-size: 0.84rem; line-height: 1.55; }
+    body.meiosis-mode .glossary-item { border-left-color: var(--meiosis-accent); }
+    .glossary-item dt { font-weight: 700; color: var(--accent); margin-bottom: 2px; }
+    body.meiosis-mode .glossary-item dt { color: #e9d5ff; }
+    .glossary-item dd { color: #cbd5e1; }
+    .metrics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .metric-box { background: rgba(15, 23, 42, 0.75); border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 10px; padding: 8px 10px; }
+    .metric-label { font-size: 0.72rem; color: var(--muted); }
+    .metric-val { font-size: 0.94rem; font-weight: 700; margin-top: 2px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title-row">
+      <h1>細胞分裂互動教學</h1>
+      <span style="font-size:0.78rem;color:var(--muted);">點擊圖形看名詞解釋</span>
+    </div>
+    <p class="subtitle">可直接點選動畫中的細胞膜、核膜、中心體、紡錘絲、著絲粒、染色體、SPO11 斷裂點、重組區與極體查看定義</p>
+    <div class="switch-grid">
+      <div class="segmented" role="tablist">
+        <button class="seg-btn active" data-mode="mitosis">有絲分裂</button>
+        <button class="seg-btn" data-mode="meiosis">減數分裂</button>
+      </div>
+      <div class="segmented" role="tablist">
+        <button class="seg-btn active" data-chrom="auto">一般 2 對</button>
+        <button class="seg-btn" data-chrom="xy">男性 XY</button>
+      </div>
+    </div>
+    <div class="gamete-row">
+      <div class="segmented" role="tablist">
+        <button class="seg-btn active" data-gamete="sperm">精子形成（4 精細胞）</button>
+        <button class="seg-btn" data-gamete="egg">卵形成（1 卵＋極體）</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-stack">
+    <section class="card">
+      <div class="svg-box">
+        <div class="badge-overlay" id="stageBadge">G1 期（2對未複製，2n, 2C）</div>
+        <svg id="scene" viewBox="0 0 480 600" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur stdDeviation="3" result="blur" />
+              <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+            </filter>
+            <radialGradient id="cytoGrad" cx="50%" cy="50%" r="58%">
+              <stop offset="0%" stop-color="#1e293b" stop-opacity="0.72" />
+              <stop offset="100%" stop-color="#0f172a" stop-opacity="0.96" />
+            </radialGradient>
+            <radialGradient id="gradCent" cx="35%" cy="35%" r="65%">
+              <stop offset="0%" stop-color="#e2e8f0" />
+              <stop offset="65%" stop-color="#64748b" />
+              <stop offset="100%" stop-color="#1e293b" />
+            </radialGradient>
+          </defs>
+
+          <line id="equatorLine" x1="50" y1="300" x2="430" y2="300" stroke="#475569" stroke-width="2" stroke-dasharray="5 6" opacity="0" class="clickable" data-term="equator" />
+          <g id="cellLayer"></g>
+          <g id="spindleLayer" stroke="#fbbf24" stroke-width="2" stroke-dasharray="4 4" opacity="0"></g>
+          <g id="nucleusLayer"></g>
+          <g id="poleMarkers"></g>
+          <g id="chromosomeLayer"></g>
+        </svg>
+
+        <div class="tap-hint" id="tapHint">👆 點擊圖上任一結構查看名詞與解釋</div>
+
+        <div class="tooltip-card" id="tooltipCard" role="dialog" aria-live="polite">
+          <div class="tooltip-head">
+            <span class="tooltip-title" id="tooltipTitle">名詞</span>
+            <button class="tooltip-close" id="tooltipClose" aria-label="關閉解釋">關閉 ✕</button>
+          </div>
+          <div class="tooltip-body" id="tooltipBody"></div>
+        </div>
+      </div>
+
+      <div class="legend">
+        <span class="legend-item"><i class="dot" style="background: var(--membrane);"></i>細胞膜</span>
+        <span class="legend-item"><i class="dot" style="background: var(--nucleus);"></i>核膜</span>
+        <span class="legend-item"><i class="dot" style="background: var(--spindle);"></i>中心體／紡錘絲</span>
+        <span class="legend-item"><i class="dot" style="background: #3b82f6;"></i>深藍（長）</span>
+        <span class="legend-item"><i class="dot" style="background: #bae6fd;"></i>淺藍（長）</span>
+        <span class="legend-item"><i class="dot" style="background: #f43f5e;"></i>深紅（短）</span>
+        <span class="legend-item"><i class="dot" style="background: #fecdd3;"></i>淺紅（短）</span>
+        <span class="legend-item"><i class="dot" style="background: var(--par);"></i>SPO11 / 重組節</span>
+      </div>
+
+      <div class="controls">
+        <div class="scrub-row">
+          <input type="range" id="scrubber" min="0" max="1000" value="0" aria-label="進度條" />
+          <span class="percent-label" id="percentLabel">0%</span>
+        </div>
+        <div class="btn-row">
+          <button id="playBtn" class="primary">▶ 播放</button>
+          <button id="resetBtn">↺ 重置</button>
+          <div class="speed-group">
+            <button class="speed-btn" data-speed="0.5">0.5x</button>
+            <button class="speed-btn active" data-speed="1">1x</button>
+            <button class="speed-btn" data-speed="2">2x</button>
+          </div>
+        </div>
+        <div class="stage-strip" id="stageStrip"></div>
+      </div>
+    </section>
+
+    <aside class="card">
+      <div class="tab-bar">
+        <button class="tab-btn active" data-tab="stageTab">分期說明</button>
+        <button class="tab-btn" data-tab="glossaryTab">名詞解釋</button>
+      </div>
+
+      <div class="tab-panel active" id="stageTab">
+        <div>
+          <div class="stage-title" id="infoTitle">G1 期（2 對染色體，未複製）</div>
+          <div class="stage-en" id="infoEn">G1 Phase｜2n = 4, 2C</div>
+        </div>
+        <div class="metrics">
+          <div class="metric-box"><div class="metric-label">染色體組成</div><div class="metric-val" id="metricPloidy">2n = 4</div></div>
+          <div class="metric-box"><div class="metric-label">DNA 相對量</div><div class="metric-val" id="metricDNA">2C</div></div>
+        </div>
+        <p class="summary" id="infoSummary"></p>
+        <div class="sub-block" id="infoDetail"></div>
+
+        <div class="compare-table-wrap" id="prophaseCompare">
+          <div class="compare-table-title">細線期 vs. 粗線期 核心對照表</div>
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th>比較項目</th>
+                <th id="thLepto">細線期（第 1 階段）</th>
+                <th id="thPachy">粗線期（第 3 階段，聯會完成後）</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>染色體外觀</td>
+                <td id="tdLepto1">剛開始縮聚成細絲狀，光學顯微鏡下不易看清或縮聚不足</td>
+                <td id="tdPachy1">明顯縮聚變粗，顯微鏡下清楚可見配對結構（二價體／四分體）</td>
+              </tr>
+              <tr>
+                <td>配對狀態</td>
+                <td id="tdLepto2">同源區域開始準備對齊、尋找配對（深藍找淺藍、深紅找淺紅）</td>
+                <td id="tdPachy2">聯會已完成，同源染色體緊密靠在一起（深藍↔淺藍、深紅↔淺紅）</td>
+              </tr>
+              <tr>
+                <td>重組與互換</td>
+                <td id="tdLepto3">由 SPO11 啟動程序性雙鏈斷裂，單鏈 DNA 侵入同源物搭起橋樑</td>
+                <td id="tdPachy3">非姊妹染色單體在同源對內交叉互換末端（深藍↔淺藍、深紅↔淺紅）</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="gamete-compare" id="gameteCompare" style="display:none;">
+          <div class="gamete-card">
+            <h4>精子形成（Spermatogenesis）— 4 個精細胞</h4>
+            減數分裂 I 與 II 皆進行<strong>均等胞質分裂</strong>。最終 <strong>4 個精細胞（1n, 1C）</strong> 各自獲得 <strong>藍色系 1 條＋紅色系 1 條</strong>。
+          </div>
+          <div class="gamete-card egg">
+            <h4>卵形成（Oogenesis）— 1 卵＋極體</h4>
+            減數分裂 I 與 II 皆進行<strong>不均等胞質分裂</strong>，大型卵細胞與極體皆為 <strong>藍色系 1 條＋紅色系 1 條</strong>。
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-panel" id="glossaryTab">
+        <dl style="display:flex;flex-direction:column;gap:8px;" id="glossaryList"></dl>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const TERM_DEFS = {
+      membrane: { title: "細胞膜（Cell Membrane）", desc: "包圍整個細胞的磷脂雙層膜。胞質分裂時會形成分裂溝將細胞縊開。" },
+      nucleus: { title: "核膜（Nuclear Envelope）", desc: "包覆遺傳物質的雙層膜。分裂前中期／終變期解體，末期重建。" },
+      pole: { title: "中心體／紡錘極", desc: "微管組織中心，負責組裝紡錘體並移向兩極。" },
+      spindle: { title: "紡錘絲", desc: "附著於動粒的微管，在後期拉開染色體。" },
+      equator: { title: "赤道板", desc: "細胞中央假想平面，中期染色體會在此對齊。" },
+      centromere: { title: "著絲粒／動粒", desc: "連接姐妹染色單體的球狀核心區域，供紡錘絲附著。" },
+      chromA: { title: "第 1 對同源染色體（深藍／淺藍，較長）", desc: "同源配對並於粗線期互相交換末端片段（深藍 ↔ 淺藍）。" },
+      chromB: { title: "第 2 對同源染色體（深紅／淺紅，較短）", desc: "同源配對並於粗線期互相交換末端片段（深紅 ↔ 淺紅）。" },
+      chromX: { title: "X 性染色體", desc: "較長性染色體，G1 為單股、S 期複製為雙股；減數分裂主要透過擬染色體區（PAR）與 Y 配對。" },
+      chromY: { title: "Y 性染色體", desc: "較短性染色體，G1 為單股、S 期複製為雙股；減數分裂主要透過擬染色體區（PAR）與 X 配對。" },
+      spo11: { title: "SPO11 雙鏈斷裂", desc: "細線期啟動 DNA 雙鏈斷裂以搭起同源配對橋樑。" },
+      recomb: { title: "同源交叉互換（Crossover）", desc: "僅發生於同一對同源染色體之間：深藍↔淺藍、深紅↔淺紅。" },
+      polarBody: { title: "極體", desc: "卵形成不均等分裂產生的微小細胞。" },
+      ovum: { title: "卵細胞", desc: "保留養分的大型單倍體配子（1n, 1C）。" }
+    };
+
+    const STAGES = {
+      mitosis: [
+        { id: 0, p: 0.0, range: [0, 0.2], btn: "間期", title: "間期（G1 → S → G2）", en: "Interphase", summary: "從 2 對未複製染色體開始，S 期複製後進入 G2。", detail: "有絲分裂保持 2n。" },
+        { id: 1, p: 0.34, range: [0.2, 0.44], btn: "前期", title: "前期", en: "Prophase", summary: "染色體濃縮為立體雙股，中心體移向兩極。", detail: "每條為雙股姐妹染色單體。" },
+        { id: 2, p: 0.56, range: [0.44, 0.65], btn: "中期", title: "中期", en: "Metaphase", summary: "染色體排於赤道板。", detail: "準備姐妹染色單體分離。" },
+        { id: 3, p: 0.74, range: [0.65, 0.84], btn: "後期", title: "後期", en: "Anaphase", summary: "姐妹染色單體分離拉向兩極。", detail: "兩極皆獲得完整套數。" },
+        { id: 4, p: 0.94, range: [0.84, 1.001], btn: "末期／分裂", title: "末期與胞質分裂", en: "Telophase & Cytokinesis", summary: "產生兩個相同子細胞。", detail: "結果：2n, 2C。" }
+      ],
+      meiosis: [
+        { id: 0, p: 0.0, range: [0, 0.03], btn: "G1期", title: "G1 期（2 對同源染色體，未複製）", en: "G1 Phase｜2n = 4, 2C", summary: "核內有 2 對同源染色體（長藍系、短紅系），尚未複製。", detail: "每對包含一條深色與一條淺色同源染色體。" },
+        { id: 1, p: 0.06, range: [0.03, 0.11], btn: "S期複製", title: "S 期（染色體複製完成）", en: "S Phase｜2n = 4, 4C", summary: "4 條單股各自複製出姐妹染色單體，變成 4 組雙股染色體。", detail: "染色體對數仍為 2 對，DNA 量升至 4C。" },
+        { id: 2, p: 0.15, range: [0.11, 0.19], btn: "細線期", title: "前期 I：細線期", en: "Leptotene", summary: "深藍／淺藍（長）與深紅／淺紅（短）同源染色體縮聚現身，SPO11 啟動雙鏈斷裂。", detail: "各自尋找同源夥伴（深藍找淺藍、深紅找淺紅）。" },
+        { id: 3, p: 0.225, range: [0.19, 0.26], btn: "偶線期", title: "前期 I：偶線期", en: "Zygotene", summary: "深藍與淺藍靠攏、深紅與淺紅靠攏，開始聯會。", detail: "過渡至粗線期。" },
+        { id: 4, p: 0.35, range: [0.26, 0.44], btn: "粗線期", title: "前期 I：粗線期（同源交叉互換）", en: "Pachytene", summary: "左組（深藍↔淺藍）與右組（深紅↔淺紅）各自交叉穿插並對調末端片段。", detail: "互換僅發生在同源對內部；若為男性 XY，則以擬染色體區（PAR）配對為主。" },
+        { id: 5, p: 0.48, range: [0.44, 0.52], btn: "中期I", title: "雙線期 → 中期 I", en: "Metaphase I", summary: "兩對同源四分體排在赤道板。", detail: "保留同源互換後的末端色塊。" },
+        { id: 6, p: 0.59, range: [0.52, 0.65], btn: "後期I/末期I", title: "後期 I → 末期 I", en: "Anaphase I & Telophase I", summary: "同源染色體分離，上下兩細胞各獲得藍色系與紅色系。", detail: "完成減數（2n → 1n），DNA 仍為 2C。" },
+        { id: 7, p: 0.76, range: [0.65, 0.88], btn: "減數II", title: "減數分裂 II（1n 染色體分離）", en: "Meiosis II", summary: "上下細胞各含藍色系一對（長）＋紅色系一對（短），隨後分離進入各配子。", detail: "DNA 量由 2C 降至 1C。" },
+        { id: 8, p: 0.96, range: [0.88, 1.001], btn: "配子完成", title: "末期 II → 配子形成完成", en: "Gametogenesis", summary: "每個配子（1n, 1C）皆含藍色系 1 條（長）＋紅色系 1 條（短）。", detail: "精子形成 4 精細胞；卵形成 1 卵＋極體。" }
+      ]
+    };
+
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+    const segT = (p, s, e) => easeInOut(clamp((p - s) / (e - s), 0, 1));
+
+    const scene = document.getElementById("scene");
+    const scrubber = document.getElementById("scrubber");
+    const percentLabel = document.getElementById("percentLabel");
+    const playBtn = document.getElementById("playBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const stageStrip = document.getElementById("stageStrip");
+    const speedButtons = Array.from(document.querySelectorAll(".speed-btn"));
+    const modeButtons = Array.from(document.querySelectorAll("[data-mode]"));
+    const chromButtons = Array.from(document.querySelectorAll("[data-chrom]"));
+    const gameteButtons = Array.from(document.querySelectorAll("[data-gamete]"));
+    const tabButtons = Array.from(document.querySelectorAll(".tab-btn"));
+
+    const cellLayer = document.getElementById("cellLayer");
+    const equatorLine = document.getElementById("equatorLine");
+    const spindleLayer = document.getElementById("spindleLayer");
+    const nucleusLayer = document.getElementById("nucleusLayer");
+    const poleMarkers = document.getElementById("poleMarkers");
+    const chromosomeLayer = document.getElementById("chromosomeLayer");
+
+    const tooltipCard = document.getElementById("tooltipCard");
+    const tooltipTitle = document.getElementById("tooltipTitle");
+    const tooltipBody = document.getElementById("tooltipBody");
+    const tooltipClose = document.getElementById("tooltipClose");
+    const tapHint = document.getElementById("tapHint");
+    const prophaseCompare = document.getElementById("prophaseCompare");
+    const gameteCompare = document.getElementById("gameteCompare");
+
+    let mode = "mitosis", chromMode = "auto", gameteMode = "sperm";
+    let progress = 0, playing = false, speed = 1, lastTime = null, lastKey = "", selectedTerm = null;
+
+    const COLOR_MAP = { blue: "#3b82f6", sky: "#bae6fd", pink: "#f43f5e", rose: "#fecdd3" };
+    const LEN_MAP = { blue: 1.24, sky: 1.24, pink: 0.76, rose: 0.76 };
+
+    function syncSelectedHighlight() {
+      scene.querySelectorAll(".clickable.selected").forEach((el) => el.classList.remove("selected"));
+      if (!selectedTerm) return;
+      scene.querySelectorAll(`[data-term="${selectedTerm}"]`).forEach((el) => el.classList.add("selected"));
+    }
+
+    function showTerm(key) {
+      const info = TERM_DEFS[key];
+      if (!info) return;
+      selectedTerm = key;
+      syncSelectedHighlight();
+      tooltipTitle.textContent = info.title;
+      tooltipBody.textContent = info.desc;
+      tooltipCard.classList.add("show");
+      tapHint.style.display = "none";
+    }
+
+    scene.addEventListener("click", (e) => {
+      const target = e.target.closest("[data-term]");
+      if (!target) return;
+      e.stopPropagation();
+      showTerm(target.dataset.term);
+    });
+
+    tooltipClose.addEventListener("click", () => {
+      selectedTerm = null;
+      syncSelectedHighlight();
+      tooltipCard.classList.remove("show");
+      tapHint.style.display = "block";
+    });
+
+    const glossaryList = document.getElementById("glossaryList");
+    Object.values(TERM_DEFS).forEach(({ title, desc }) => {
+      const box = document.createElement("div");
+      box.className = "glossary-item";
+      box.innerHTML = `<dt>${title}</dt><dd>${desc}</dd>`;
+      glossaryList.appendChild(box);
+    });
+
+    function buildStrip() {
+      stageStrip.innerHTML = "";
+      STAGES[mode].forEach((st) => {
+        const b = document.createElement("button");
+        b.className = "stage-btn";
+        b.textContent = st.btn;
+        b.addEventListener("click", () => {
+          playing = false; playBtn.textContent = "▶ 播放";
+          progress = st.p; render(progress);
+        });
+        stageStrip.appendChild(b);
+      });
+    }
+
+    function svgEl(tag, attrs = {}) {
+      const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+      return el;
+    }
+
+    function termEl(tag, attrs = {}, termKey = null) {
+      const el = svgEl(tag, attrs);
+      if (termKey) {
+        el.dataset.term = termKey;
+        el.classList.add("clickable");
+      }
+      return el;
+    }
+
+    function drawLabel(x, y, txt, color, termKey, size = "11.5") {
+      const t = termEl("text", { x: x.toFixed(1), y: y.toFixed(1), fill: color, "font-size": size, "font-weight": "700", "text-anchor": "middle" }, termKey);
+      t.textContent = txt;
+      return t;
+    }
+
+    function draw3DXChrom(x, y, scale, gradKey, tipGradKey, termKey, rot = 0) {
+      const lenScale = LEN_MAP[gradKey] || 1;
+      const g = svgEl("g", { transform: `translate(${x.toFixed(1)},${y.toFixed(1)}) rotate(${rot}) scale(${scale.toFixed(2)}, ${(scale * lenScale).toFixed(2)})` });
+      const baseColor = COLOR_MAP[gradKey] || "#3b82f6";
+      const tipColor = tipGradKey ? (COLOR_MAP[tipGradKey] || baseColor) : baseColor;
+
+      g.appendChild(termEl("path", { d: "M -20 -42 C -18 -14, -6 -5, 0 0 C 6 -5, 18 -14, 20 -42", fill: "none", stroke: baseColor, "stroke-width": "12.5", "stroke-linecap": "round" }, termKey));
+      g.appendChild(termEl("path", { d: "M 0 0 C -10 14, -20 30, -18 52", fill: "none", stroke: baseColor, "stroke-width": "12.5", "stroke-linecap": "round" }, termKey));
+      g.appendChild(termEl("path", { d: "M 0 0 C 10 14, 20 30, 18 40", fill: "none", stroke: baseColor, "stroke-width": "12.5", "stroke-linecap": "round" }, termKey));
+      g.appendChild(termEl("path", { d: "M 18 39 L 18 52", fill: "none", stroke: tipColor, "stroke-width": "12.5", "stroke-linecap": "round" }, termKey));
+      g.appendChild(termEl("circle", { cx: 0, cy: 0, r: "8.5", fill: "url(#gradCent)" }, "centromere"));
+      return g;
+    }
+
+    function drawSingleChromatid(x, y, scale, gradKey, tipGradKey, termKey, rot = 0) {
+      const lenScale = LEN_MAP[gradKey] || 1;
+      const g = svgEl("g", { transform: `translate(${x.toFixed(1)},${y.toFixed(1)}) rotate(${rot}) scale(${scale.toFixed(2)}, ${(scale * lenScale).toFixed(2)})` });
+      const baseColor = COLOR_MAP[gradKey] || "#3b82f6";
+      const tipColor = tipGradKey ? (COLOR_MAP[tipGradKey] || baseColor) : baseColor;
+
+      g.appendChild(termEl("line", { x1: "0", y1: "-42", x2: "0", y2: "42", stroke: baseColor, "stroke-width": "14", "stroke-linecap": "round" }, termKey));
+      if (tipGradKey) {
+        g.appendChild(termEl("line", { x1: "0", y1: "22", x2: "0", y2: "42", stroke: tipColor, "stroke-width": "14", "stroke-linecap": "round" }, termKey));
+      }
+      g.appendChild(termEl("circle", { cx: 0, cy: 0, r: "7.5", fill: "url(#gradCent)" }, "centromere"));
+      return g;
+    }
+
+    function drawPairSet(x, y, c1Key, c2Key, isLong, sc, termKey) {
+      const halfH = isLong ? 22 : 14;
+      const spread = 6.5 * sc;
+      const sw = Math.max(4.5, 6.5 * sc);
+      const c1 = COLOR_MAP[c1Key] || "#3b82f6";
+      const c2 = COLOR_MAP[c2Key] || "#bae6fd";
+
+      const g = svgEl("g");
+      g.appendChild(termEl("line", {
+        x1: (x - spread).toFixed(1), y1: (y - halfH * sc).toFixed(1),
+        x2: (x - spread).toFixed(1), y2: (y + halfH * sc).toFixed(1),
+        stroke: c1, "stroke-width": sw.toFixed(1), "stroke-linecap": "round"
+      }, termKey));
+      g.appendChild(termEl("line", {
+        x1: (x + spread).toFixed(1), y1: (y - halfH * sc).toFixed(1),
+        x2: (x + spread).toFixed(1), y2: (y + halfH * sc).toFixed(1),
+        stroke: c2, "stroke-width": sw.toFixed(1), "stroke-linecap": "round"
+      }, termKey));
+      g.appendChild(termEl("circle", {
+        cx: x.toFixed(1), cy: y.toFixed(1), r: (3.2 * sc + 1.2).toFixed(1),
+        fill: "#f8fafc", stroke: "#0f172a", "stroke-width": "1.2"
+      }, "centromere"));
+      return g;
+    }
+
+    function drawSingleBar(x, y, colorKey, isLong, sc, termKey) {
+      const halfH = (isLong ? 22 : 14) * sc;
+      const sw = Math.max(5.5, 7.8 * sc);
+      const col = COLOR_MAP[colorKey] || "#3b82f6";
+
+      const g = svgEl("g");
+      g.appendChild(termEl("line", {
+        x1: x.toFixed(1), y1: (y - halfH).toFixed(1),
+        x2: x.toFixed(1), y2: (y + halfH).toFixed(1),
+        stroke: col, "stroke-width": sw.toFixed(1), "stroke-linecap": "round"
+      }, termKey));
+      g.appendChild(termEl("circle", {
+        cx: x.toFixed(1), cy: y.toFixed(1), r: (3.2 * sc + 1.2).toFixed(1),
+        fill: "#f8fafc", stroke: "#0f172a", "stroke-width": "1.2"
+      }, "centromere"));
+      return g;
+    }
+
+    function drawReplicatingChromosome(x, y, len, repT, color, termKey, lenScale = 1) {
+      const g = svgEl("g", { transform: `translate(${x.toFixed(1)},${y.toFixed(1)}) scale(1, ${lenScale.toFixed(2)})` });
+      const spread = lerp(0, 14, repT), w = lerp(9, 7.5, repT);
+      g.appendChild(termEl("path", { d: `M ${-spread} ${-len} Q ${-spread * 0.35} 0 ${spread} ${len}`, fill: "none", stroke: color, "stroke-width": w.toFixed(1), "stroke-linecap": "round" }, termKey));
+      if (repT > 0.02) {
+        g.appendChild(termEl("path", { d: `M ${spread} ${-len} Q ${spread * 0.35} 0 ${-spread} ${len}`, fill: "none", stroke: color, "stroke-width": w.toFixed(1), "stroke-linecap": "round", opacity: clamp(repT * 1.25, 0, 1).toFixed(2) }, termKey));
+      }
+      g.appendChild(termEl("circle", { cx: 0, cy: 0, r: lerp(4.5, 6, repT).toFixed(1), fill: "#e2e8f0" }, "centromere"));
+      return g;
+    }
+
+    function drawHomologPairCrossover(cx, cy, gLeft, gRight, termKey, p) {
+      const lenScale = LEN_MAP[gLeft] || 1;
+      const g = svgEl("g", { transform: `translate(${cx.toFixed(1)},${cy.toFixed(1)}) scale(1, ${lenScale.toFixed(2)})` });
+      const gap = lerp(74, 46, segT(p, 0.26, 0.31));
+      const lx = -gap / 2, rx = gap / 2;
+      const cL = COLOR_MAP[gLeft], cR = COLOR_MAP[gRight];
+      const crossPhase = segT(p, 0.31, 0.42);
+      const swapTip = segT(p, 0.36, 0.435);
+      const tipL = swapTip > 0.5 ? cR : cL;
+      const tipR = swapTip > 0.5 ? cL : cR;
+
+      g.appendChild(termEl("path", { d: `M ${lx - 18} -48 C ${lx - 16} -16, ${lx - 5} -6, ${lx} 0 C ${lx + 5} -6, ${lx + 16} -16, ${lx + 18} -48`, fill: "none", stroke: cL, "stroke-width": "12", "stroke-linecap": "round" }, termKey));
+      g.appendChild(termEl("path", { d: `M ${lx} 0 C ${lx - 10} 14, ${lx - 18} 30, ${lx - 18} 56`, fill: "none", stroke: cL, "stroke-width": "12", "stroke-linecap": "round" }, termKey));
+      g.appendChild(termEl("path", { d: `M ${rx - 18} -48 C ${rx - 16} -16, ${rx - 5} -6, ${rx} 0 C ${rx + 5} -6, ${rx + 16} -16, ${rx + 18} -48`, fill: "none", stroke: cR, "stroke-width": "12", "stroke-linecap": "round" }, termKey));
+      g.appendChild(termEl("path", { d: `M ${rx} 0 C ${rx + 10} 14, ${rx + 18} 30, ${rx + 18} 56`, fill: "none", stroke: cR, "stroke-width": "12", "stroke-linecap": "round" }, termKey));
+
+      const midX = (lx + rx) / 2, crossPull = Math.sin(crossPhase * Math.PI);
+      const innerL = crossPull > 0.05 ? `M ${lx} 0 C ${lx + 12} 16, ${midX + 6} 30, ${rx - 15} 56` : `M ${lx} 0 C ${lx + 10} 15, ${lx + 16} 34, ${lx + 16} 44`;
+      const innerR = crossPull > 0.05 ? `M ${rx} 0 C ${rx - 12} 16, ${midX - 6} 30, ${lx + 15} 56` : `M ${rx} 0 C ${rx - 10} 15, ${rx - 16} 34, ${rx - 16} 44`;
+
+      g.appendChild(termEl("path", { d: innerL, fill: "none", stroke: cL, "stroke-width": "12", "stroke-linecap": "round" }, "recomb"));
+      g.appendChild(termEl("path", { d: innerR, fill: "none", stroke: cR, "stroke-width": "12", "stroke-linecap": "round", filter: crossPull > 0.2 ? "url(#glow)" : "none" }, "recomb"));
+
+      if (crossPull < 0.25) {
+        g.appendChild(termEl("path", { d: `M ${lx + 16} 43 L ${lx + 16} 56`, fill: "none", stroke: tipL, "stroke-width": "12", "stroke-linecap": "round" }, "recomb"));
+        g.appendChild(termEl("path", { d: `M ${rx - 16} 43 L ${rx - 16} 56`, fill: "none", stroke: tipR, "stroke-width": "12", "stroke-linecap": "round" }, "recomb"));
+      }
+      g.appendChild(termEl("circle", { cx: lx, cy: 0, r: "9.5", fill: "url(#gradCent)" }, "centromere"));
+      g.appendChild(termEl("circle", { cx: rx, cy: 0, r: "9.5", fill: "url(#gradCent)" }, "centromere"));
+      return g;
+    }
+
+    function render(p) {
+      const cx = 240, cy = 300;
+      cellLayer.innerHTML = ""; spindleLayer.innerHTML = ""; nucleusLayer.innerHTML = ""; poleMarkers.innerHTML = ""; chromosomeLayer.innerHTML = "";
+
+      const isXY = chromMode === "xy";
+      const isEgg = mode === "meiosis" && gameteMode === "egg";
+      const crossoverDone = p >= 0.43;
+
+      if (mode === "mitosis") {
+        const elong = segT(p, 0.68, 0.95), pinch = segT(p, 0.84, 0.99);
+        const halfW = lerp(142, 130, elong), halfH = lerp(155, 255, elong), neckX = lerp(halfW, 14, pinch);
+        const path = `M ${cx - neckX} ${cy} C ${cx - neckX} ${cy - halfH * 0.45}, ${cx - halfW} ${cy - halfH * 0.55}, ${cx - halfW} ${cy - halfH * 0.65} C ${cx - halfW} ${cy - halfH}, ${cx + halfW} ${cy - halfH}, ${cx + halfW} ${cy - halfH * 0.65} C ${cx + halfW} ${cy - halfH * 0.55}, ${cx + neckX} ${cy - halfH * 0.45}, ${cx + neckX} ${cy} C ${cx + neckX} ${cy + halfH * 0.45}, ${cx + halfW} ${cy + halfH * 0.55}, ${cx + halfW} ${cy + halfH * 0.65} C ${cx + halfW} ${cy + halfH}, ${cx - halfW} ${cy + halfH}, ${cx - halfW} ${cy + halfH * 0.65} C ${cx - halfW} ${cy + halfH * 0.55}, ${cx - neckX} ${cy + halfH * 0.45}, ${cx - neckX} ${cy} Z`;
+        cellLayer.appendChild(termEl("path", { d: path, fill: "url(#cytoGrad)", stroke: "#2dd4bf", "stroke-width": "3.5" }, "membrane"));
+        equatorLine.setAttribute("opacity", p > 0.42 && p < 0.72 ? "0.7" : "0");
+
+        const spread = lerp(16, 205, segT(p, 0.25, 0.5)), topY = cy - spread, botY = cy + spread;
+        poleMarkers.appendChild(termEl("circle", { cx, cy: topY, r: "8", fill: "#fbbf24", filter: "url(#glow)" }, "pole"));
+        if (p > 0.1) poleMarkers.appendChild(termEl("circle", { cx, cy: botY, r: "8", fill: "#fbbf24", filter: "url(#glow)" }, "pole"));
+        spindleLayer.setAttribute("opacity", p > 0.35 && p < 0.88 ? "0.75" : "0");
+
+        const repT = segT(p, 0.06, 0.16), splitT = segT(p, 0.65, 0.84);
+        const list = isXY
+          ? [{ x: cx - 58, grad: "pink", sc: 0.72, term: "chromX" }, { x: cx + 58, grad: "blue", sc: 0.54, term: "chromY" }]
+          : [
+              { x: cx - 96, grad: "blue", sc: 0.52, term: "chromA" },
+              { x: cx - 34, grad: "sky", sc: 0.52, term: "chromA" },
+              { x: cx + 34, grad: "pink", sc: 0.52, term: "chromB" },
+              { x: cx + 96, grad: "rose", sc: 0.52, term: "chromB" }
+            ];
+
+        list.forEach((ch) => {
+          const ty = lerp(cy, cy - 135, splitT), by2 = lerp(cy, cy + 135, splitT);
+          if (spindleLayer.getAttribute("opacity") !== "0") {
+            spindleLayer.appendChild(termEl("line", { x1: cx, y1: topY, x2: ch.x, y2: ty }, "spindle"));
+            spindleLayer.appendChild(termEl("line", { x1: cx, y1: botY, x2: ch.x, y2: by2 }, "spindle"));
+          }
+          if (splitT > 0.12) {
+            chromosomeLayer.appendChild(drawSingleChromatid(ch.x, ty, ch.sc, ch.grad, null, ch.term, 0));
+            chromosomeLayer.appendChild(drawSingleChromatid(ch.x, by2, ch.sc, ch.grad, null, ch.term, 0));
+          } else {
+            chromosomeLayer.appendChild(draw3DXChrom(ch.x, ty, ch.sc * (repT > 0.1 ? 1 : 0.75), ch.grad, null, ch.term, 0));
+          }
+        });
+      } else {
+        const m2 = p >= 0.65;
+        equatorLine.setAttribute("opacity", !m2 && p > 0.45 && p < 0.59 ? "0.65" : "0");
+
+        if (!m2) {
+          const isG1OrS = p < 0.11;
+          const isPachy = p >= 0.26 && p < 0.44;
+          const sepI = segT(p, 0.52, 0.63);
+          const splitCells = !isG1OrS && !isPachy && sepI > 0.35;
+
+          if (splitCells) {
+            const topCy = 165, botCy = 435;
+            const topR = isEgg ? 114 : 108;
+            const botR = isEgg ? 76  : 108;
+
+            cellLayer.appendChild(termEl("ellipse", { cx, cy: topCy, rx: isEgg ? 168 : 162, ry: topR, fill: "url(#cytoGrad)", stroke: isEgg ? "#f472b6" : "#2dd4bf", "stroke-width": "3.2" }, isEgg ? "ovum" : "membrane"));
+            cellLayer.appendChild(termEl("ellipse", { cx, cy: botCy, rx: isEgg ? 128 : 162, ry: botR, fill: "url(#cytoGrad)", stroke: isEgg ? "#94a3b8" : "#2dd4bf", "stroke-width": isEgg ? "2.6" : "3.2" }, isEgg ? "polarBody" : "membrane"));
+
+            const topPoleY = topCy - topR + 12;
+            const botPoleY = botCy + botR - 12;
+            poleMarkers.appendChild(termEl("circle", { cx, cy: topPoleY, r: "7", fill: "#c084fc" }, "pole"));
+            poleMarkers.appendChild(termEl("circle", { cx, cy: botPoleY, r: "7", fill: "#c084fc" }, "pole"));
+            spindleLayer.setAttribute("opacity", "0.55");
+            spindleLayer.appendChild(termEl("line", { x1: cx, y1: topPoleY, x2: cx - 58, y2: topCy }, "spindle"));
+            spindleLayer.appendChild(termEl("line", { x1: cx, y1: topPoleY, x2: cx + 58, y2: topCy }, "spindle"));
+            spindleLayer.appendChild(termEl("line", { x1: cx, y1: botPoleY, x2: cx - 58, y2: botCy }, "spindle"));
+            spindleLayer.appendChild(termEl("line", { x1: cx, y1: botPoleY, x2: cx + 58, y2: botCy }, "spindle"));
+
+            if (isXY) {
+              chromosomeLayer.appendChild(draw3DXChrom(cx - 58, topCy, 0.56, "pink", null, "chromX", 0));
+              chromosomeLayer.appendChild(draw3DXChrom(cx + 58, botCy, 0.44, "blue", null, "chromY", 0));
+            } else {
+              chromosomeLayer.appendChild(draw3DXChrom(cx - 58, topCy, 0.52, "blue", crossoverDone ? "sky" : null, "chromA", 0));
+              chromosomeLayer.appendChild(draw3DXChrom(cx + 58, topCy, 0.52, "pink", crossoverDone ? "rose" : null, "chromB", 0));
+              chromosomeLayer.appendChild(draw3DXChrom(cx - 58, botCy, 0.52, "sky",  crossoverDone ? "blue" : null, "chromA", 0));
+              chromosomeLayer.appendChild(draw3DXChrom(cx + 58, botCy, 0.52, "rose", crossoverDone ? "pink" : null, "chromB", 0));
+            }
+
+            chromosomeLayer.appendChild(drawLabel(cx, topCy + topR - 14, isXY ? "上細胞（X 染色體）" : (isEgg ? "次級卵母細胞（深藍＋深紅）" : "上細胞（深藍＋深紅）"), "#fde047", isXY ? "chromX" : "chromA", "11"));
+            chromosomeLayer.appendChild(drawLabel(cx, botCy - botR + 22, isXY ? "下細胞（Y 染色體）" : (isEgg ? "第一極體（淺藍＋淺紅）" : "下細胞（淺藍＋淺紅）"), "#fde047", isXY ? "chromY" : (isEgg ? "polarBody" : "chromB"), "11"));
+          } else {
+            const elong = segT(p, 0.53, 0.64), pinch = segT(p, 0.59, 0.65);
+            const halfW = lerp(142, 126, elong), halfH = lerp(155, 248, elong), neckX = lerp(halfW, 14, pinch);
+            const path = `M ${cx - neckX} ${cy} C ${cx - neckX} ${cy - halfH * 0.45}, ${cx - halfW} ${cy - halfH * 0.55}, ${cx - halfW} ${cy - halfH * 0.65} C ${cx - halfW} ${cy - halfH}, ${cx + halfW} ${cy - halfH}, ${cx + halfW} ${cy - halfH * 0.65} C ${cx + halfW} ${cy - halfH * 0.55}, ${cx + neckX} ${cy - halfH * 0.45}, ${cx + neckX} ${cy} C ${cx + neckX} ${cy + halfH * 0.45}, ${cx + halfW} ${cy + halfH * 0.55}, ${cx + halfW} ${cy + halfH * 0.65} C ${cx + halfW} ${cy + halfH}, ${cx - halfW} ${cy + halfH}, ${cx - halfW} ${cy + halfH * 0.65} C ${cx - halfW} ${cy + halfH * 0.55}, ${cx - neckX} ${cy + halfH * 0.45}, ${cx - neckX} ${cy} Z`;
+            cellLayer.appendChild(termEl("path", { d: path, fill: "url(#cytoGrad)", stroke: "#2dd4bf", "stroke-width": "3.5" }, "membrane"));
+            if (p < 0.49) nucleusLayer.appendChild(termEl("circle", { cx, cy, r: "130", fill: "rgba(167,139,250,0.08)", stroke: "#a78bfa", "stroke-width": "2.8", opacity: (1 - segT(p, 0.43, 0.48)).toFixed(2) }, "nucleus"));
+
+            if (isG1OrS) {
+              const repT = segT(p, 0.02, 0.09);
+              if (isXY) {
+                chromosomeLayer.appendChild(drawReplicatingChromosome(cx - 60, cy, 46, repT, "#fb7185", "chromX", 1.15));
+                chromosomeLayer.appendChild(drawReplicatingChromosome(cx + 60, cy, 26, repT, "#38bdf8", "chromY", 0.72));
+                chromosomeLayer.appendChild(drawLabel(cx, cy + 114, repT < 0.15 ? "G1：X＋Y 單股 (2n,2C)" : (repT < 0.9 ? "S期複製中…" : "S期完成：X＋Y 雙股 (2n,4C)"), "#fde047", "chromX", "12"));
+              } else {
+                chromosomeLayer.appendChild(drawReplicatingChromosome(cx - 96, cy - 30, 34, repT, "#3b82f6", "chromA", 1.22));
+                chromosomeLayer.appendChild(drawReplicatingChromosome(cx - 32, cy + 30, 34, repT, "#bae6fd", "chromA", 1.22));
+                chromosomeLayer.appendChild(drawReplicatingChromosome(cx + 32, cy - 30, 34, repT, "#f43f5e", "chromB", 0.78));
+                chromosomeLayer.appendChild(drawReplicatingChromosome(cx + 96, cy + 30, 34, repT, "#fecdd3", "chromB", 0.78));
+                chromosomeLayer.appendChild(drawLabel(cx, cy + 114, repT < 0.15 ? "G1：2對單股 (2n,2C)｜藍長紅短" : (repT < 0.9 ? "S期複製中…" : "S期完成：4組雙股 (2n,4C)"), "#fde047", "chromA", "12"));
+              }
+            } else if (isPachy && !isXY) {
+              chromosomeLayer.appendChild(drawHomologPairCrossover(cx - 72, cy, "blue", "sky", "chromA", p));
+              chromosomeLayer.appendChild(drawHomologPairCrossover(cx + 72, cy, "pink", "rose", "chromB", p));
+              chromosomeLayer.appendChild(drawLabel(cx, cy + 108, "粗線期：深藍↔淺藍（長）、深紅↔淺紅（短）", "#fde047", "recomb", "11.5"));
+            } else {
+              const spread = lerp(24, 200, segT(p, 0.45, 0.61));
+              poleMarkers.appendChild(termEl("circle", { cx, cy: cy - spread, r: "7.5", fill: "#c084fc" }, "pole"));
+              poleMarkers.appendChild(termEl("circle", { cx, cy: cy + spread, r: "7.5", fill: "#c084fc" }, "pole"));
+              spindleLayer.setAttribute("opacity", p > 0.45 && p < 0.63 ? "0.75" : "0");
+
+              const synapsisT = segT(p, 0.19, 0.26);
+              const yTop = lerp(cy - lerp(56, 36, synapsisT), cy - 132, sepI);
+              const yBot = lerp(cy + lerp(56, 36, synapsisT), cy + 132, sepI);
+
+              const items = isXY
+                ? [
+                    { x: cx - 44, y: yTop, grad: "pink", tip: null, term: "chromX", sc: 0.56 },
+                    { x: cx + 44, y: yBot, grad: "blue", tip: null, term: "chromY", sc: 0.42 }
+                  ]
+                : [
+                    { x: cx - 58, y: yTop, grad: "blue", tip: crossoverDone ? "sky" : null, term: "chromA", sc: 0.48 },
+                    { x: cx - 58, y: yBot, grad: "sky",  tip: crossoverDone ? "blue" : null, term: "chromA", sc: 0.48 },
+                    { x: cx + 58, y: yTop, grad: "pink", tip: crossoverDone ? "rose" : null, term: "chromB", sc: 0.48 },
+                    { x: cx + 58, y: yBot, grad: "rose", tip: crossoverDone ? "pink" : null, term: "chromB", sc: 0.48 }
+                  ];
+
+              items.forEach((it) => {
+                if (spindleLayer.getAttribute("opacity") !== "0") {
+                  const poleY = it.y < cy ? cy - spread : cy + spread;
+                  spindleLayer.appendChild(termEl("line", { x1: cx, y1: poleY, x2: it.x, y2: it.y }, "spindle"));
+                }
+                chromosomeLayer.appendChild(draw3DXChrom(it.x, it.y, it.sc, it.grad, it.tip, it.term, 0));
+              });
+
+              if (p < 0.19) {
+                chromosomeLayer.appendChild(termEl("circle", { cx: cx - 58, cy, r: "5", fill: "#fde047", filter: "url(#glow)" }, "spo11"));
+                chromosomeLayer.appendChild(termEl("circle", { cx: cx + 58, cy, r: "5", fill: "#fde047", filter: "url(#glow)" }, "spo11"));
+                chromosomeLayer.appendChild(drawLabel(cx, cy + 116, isXY ? "細線期：XY 擬染色體區配對" : "細線期：SPO11 啟動（藍長／紅短）", "#fde047", "spo11", "11"));
+              } else if (crossoverDone) {
+                chromosomeLayer.appendChild(drawLabel(cx, cy + 116, isXY ? "中期 I：XY 準備分離" : "中期 I：同源對齊赤道板", "#fde047", isXY ? "chromX" : "recomb", "11"));
+              }
+            }
+          }
+        } else {
+          const pinchII = segT(p, 0.72, 0.92);
+          const cells = isEgg
+            ? [
+                { cy: 175, r: 96, leftR: 78, rightR: 48, bL: "blue", rL: "pink", bR: "sky", rR: "rose", primary: true },
+                { cy: 445, r: 66, leftR: 48, rightR: 48, bL: "sky",  rL: "rose", bR: "sky", rR: "rose", primary: false }
+              ]
+            : [
+                { cy: 170, r: 96, leftR: 76, rightR: 76, bL: "blue", rL: "pink", bR: "sky",  rR: "pink", primary: false },
+                { cy: 430, r: 96, leftR: 76, rightR: 76, bL: "blue", rL: "rose", bR: "sky",  rR: "rose", primary: false }
+              ];
+
+          cells.forEach((g) => {
+            const lx = isEgg && g.primary ? cx - 98 : cx - 108;
+            const rx = isEgg && g.primary ? cx + 114 : cx + 108;
+            const curLx = lerp(cx, lx, pinchII);
+            const curRx = lerp(cx, rx, pinchII);
+
+            if (pinchII < 0.25) {
+              cellLayer.appendChild(termEl("ellipse", { cx, cy: g.cy, rx: "156", ry: g.r, fill: "url(#cytoGrad)", stroke: "#2dd4bf", "stroke-width": "3" }, "membrane"));
+              chromosomeLayer.appendChild(drawPairSet(cx - 58, g.cy, "blue", "sky", true, 1.0, "chromA"));
+              chromosomeLayer.appendChild(drawPairSet(cx + 58, g.cy, "pink", "rose", false, 1.0, "chromB"));
+              chromosomeLayer.appendChild(drawLabel(cx, g.cy + g.r + 16, "藍系一對（長）＋ 紅系一對（短）", "#e9d5ff", "chromA", "11"));
+            } else {
+              cellLayer.appendChild(termEl("circle", { cx: curLx.toFixed(1), cy: g.cy, r: lerp(g.r * 0.78, g.leftR, pinchII).toFixed(1), fill: "url(#cytoGrad)", stroke: isEgg && g.primary ? "#f472b6" : "#2dd4bf", "stroke-width": "3" }, isEgg && g.primary ? "ovum" : "membrane"));
+              cellLayer.appendChild(termEl("circle", { cx: curRx.toFixed(1), cy: g.cy, r: lerp(g.r * 0.78, g.rightR, pinchII).toFixed(1), fill: "url(#cytoGrad)", stroke: isEgg ? "#94a3b8" : "#2dd4bf", "stroke-width": isEgg ? "2.4" : "3" }, isEgg ? "polarBody" : "membrane"));
+
+              const scL = g.primary ? 1.0 : 0.92;
+              const scR = g.primary ? 0.72 : 0.85;
+              chromosomeLayer.appendChild(drawSingleBar(curLx - 22 * scL, g.cy, g.bL, true, scL, "chromA"));
+              chromosomeLayer.appendChild(drawSingleBar(curLx + 22 * scL, g.cy, g.rL, false, scL, "chromB"));
+              chromosomeLayer.appendChild(drawSingleBar(curRx - 18 * scR, g.cy, g.bR, true, scR, "chromA"));
+              chromosomeLayer.appendChild(drawSingleBar(curRx + 18 * scR, g.cy, g.rR, false, scR, "chromB"));
+            }
+
+            if (pinchII > 0.72) {
+              if (isEgg) {
+                if (g.primary) {
+                  chromosomeLayer.appendChild(drawLabel(curLx, g.cy + g.leftR + 18, "卵細胞", "#f472b6", "ovum", "11.5"));
+                  chromosomeLayer.appendChild(drawLabel(curRx, g.cy + g.rightR + 16, "極體", "#94a3b8", "polarBody", "11"));
+                } else {
+                  chromosomeLayer.appendChild(drawLabel(curLx, g.cy + g.leftR + 16, "極體", "#94a3b8", "polarBody", "10.5"));
+                  chromosomeLayer.appendChild(drawLabel(curRx, g.cy + g.rightR + 16, "極體", "#94a3b8", "polarBody", "10.5"));
+                }
+              } else {
+                chromosomeLayer.appendChild(drawLabel(curLx, g.cy + g.leftR + 16, "精細胞", "#38bdf8", "chromA", "11"));
+                chromosomeLayer.appendChild(drawLabel(curRx, g.cy + g.rightR + 16, "精細胞", "#38bdf8", "chromB", "11"));
+              }
+            }
+          });
+        }
+      }
+
+      syncSelectedHighlight();
+      scrubber.value = Math.round(p * 1000);
+      percentLabel.textContent = `${Math.round(p * 100)}%`;
+      updateInfo(p);
+    }
+
+    function updateInfo(p) {
+      const list = STAGES[mode];
+      const st = list.find((s) => p >= s.range[0] && p < s.range[1]) || list[list.length - 1];
+      const isXY = chromMode === "xy";
+      document.getElementById("stageBadge").textContent = `${mode === "mitosis" ? "有絲" : "減數"}｜${isXY ? "XY " : ""}${st.btn}`;
+      const showCompare = mode === "meiosis" && p >= 0.11 && p < 0.44;
+      prophaseCompare.style.display = showCompare ? "block" : "none";
+      const isLepto = st.id === 2, isPachy = st.id === 4;
+      ["thLepto", "tdLepto1", "tdLepto2", "tdLepto3"].forEach((id) => document.getElementById(id).classList.toggle("hl-col", isLepto));
+      ["thPachy", "tdPachy1", "tdPachy2", "tdPachy3"].forEach((id) => document.getElementById(id).classList.toggle("hl-col", isPachy));
+      gameteCompare.style.display = mode === "meiosis" && p >= 0.65 ? "grid" : "none";
+
+      const key = `${mode}-${chromMode}-${gameteMode}-${st.id}`;
+      if (key === lastKey) return;
+      lastKey = key;
+
+      document.getElementById("infoTitle").textContent = st.title;
+      document.getElementById("infoEn").textContent = st.en;
+      document.getElementById("metricPloidy").textContent = mode === "meiosis" ? (p >= 0.88 ? "4×(1n)" : p >= 0.65 ? "2×(1n)" : "2n = 4") : "2n = 4";
+      document.getElementById("metricDNA").textContent = mode === "meiosis" ? (p < 0.03 ? "2C" : p < 0.11 ? "2C → 4C" : p < 0.65 ? "4C → 2C" : p < 0.88 ? "各 2C" : "各 1C") : (p < 0.06 ? "2C" : p < 0.16 ? "2C → 4C" : p > 0.84 ? "各 2C" : "4C");
+      document.getElementById("infoSummary").textContent = st.summary;
+      document.getElementById("infoDetail").innerHTML = `<strong>${isXY ? "男性 XY 重點" : "重點補充"}</strong>${st.detail}`;
+      Array.from(stageStrip.children).forEach((b, i) => b.classList.toggle("active", i === st.id));
+    }
+
+    modeButtons.forEach((b) => b.addEventListener("click", () => {
+      mode = b.dataset.mode; document.body.classList.toggle("meiosis-mode", mode === "meiosis");
+      modeButtons.forEach((x) => x.classList.toggle("active", x === b));
+      playing = false; playBtn.textContent = "▶ 播放"; progress = 0; lastKey = ""; selectedTerm = null;
+      tooltipCard.classList.remove("show"); tapHint.style.display = "block"; buildStrip(); render(0);
+    }));
+    chromButtons.forEach((b) => b.addEventListener("click", () => { chromMode = b.dataset.chrom; chromButtons.forEach((x) => x.classList.toggle("active", x === b)); lastKey = ""; render(progress); }));
+    gameteButtons.forEach((b) => b.addEventListener("click", () => { gameteMode = b.dataset.gamete; gameteButtons.forEach((x) => x.classList.toggle("active", x === b)); lastKey = ""; render(progress); }));
+    tabButtons.forEach((b) => b.addEventListener("click", () => { tabButtons.forEach((x) => x.classList.toggle("active", x === b)); document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === b.dataset.tab)); }));
+    scrubber.addEventListener("input", (e) => { progress = Number(e.target.value) / 1000; render(progress); });
+    playBtn.addEventListener("click", () => { if (progress >= 1) progress = 0; playing = !playing; playBtn.textContent = playing ? "⏸ 暫停" : "▶ 播放"; lastTime = null; if (playing) requestAnimationFrame(tick); });
+    resetBtn.addEventListener("click", () => { playing = false; playBtn.textContent = "▶ 播放"; progress = 0; render(0); });
+    speedButtons.forEach((b) => b.addEventListener("click", () => { speed = Number(b.dataset.speed); speedButtons.forEach((x) => x.classList.toggle("active", x === b)); }));
+
+    function tick(now) {
+      if (!playing) return;
+      if (!lastTime) lastTime = now;
+      const dt = (now - lastTime) / 1000; lastTime = now;
+      const inPachySwap = mode === "meiosis" && progress >= 0.27 && progress <= 0.44;
+      progress += dt * 0.06 * speed * (inPachySwap ? 0.28 : 1);
+      if (progress >= 1) { progress = 1; playing = false; playBtn.textContent = "▶ 重新播放"; }
+      render(progress);
+      if (playing) requestAnimationFrame(tick);
+    }
+
+    buildStrip();
+    render(0);
+  </script>
+<script>if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js');}</script>
+</body>
+</html>
